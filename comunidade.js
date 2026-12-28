@@ -1,7 +1,7 @@
 "use strict";
 // 1) Cola aqui os dados do teu projeto Supabase (nunca a chave secreta / service_role)
-const SB_URL='COLA_AQUI_O_PROJECT_URL';
-const SB_KEY='COLA_AQUI_A_CHAVE_PUBLICA';
+const SB_URL='https://xvoucrerfmzsboyrsnce.supabase.co';
+const SB_KEY='sb_publishable_CSkfdPef27qbB988FqKcbA_i-zyN9QM';
 
 (()=>{
 const box=document.querySelector('#page>div'),tab=document.querySelector('#nav [data-t=c]');
