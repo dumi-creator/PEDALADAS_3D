@@ -1,0 +1,151 @@
+"use strict";
+// 1) Cola aqui os dados do teu projeto Supabase (nunca a chave secreta / service_role)
+const SB_URL='COLA_AQUI_O_PROJECT_URL';
+const SB_KEY='COLA_AQUI_A_CHAVE_PUBLICA';
+
+(()=>{
+const box=document.querySelector('#page>div'),tab=document.querySelector('#nav [data-t=c]');
+let sb=null,ver=0;
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+const field=(type,label)=>{const i=el('input');i.type=type;i.placeholder=label;i.setAttribute('aria-label',label);i.style.cssText='padding:12px;border-radius:10px;border:1px solid #5f8a8f;background:#111a22;color:#fff;font-size:16px';return i};
+const must=r=>{if(r.error)throw r.error.code==='23505'?Error('esse nome de utilizador já existe'):r.error;return r.data};
+const button=(text,fn,cls)=>{const b=el('button',text,cls);b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){say('Não deu: '+e.message)}b.disabled=false};return b};
+const avatar=url=>{const i=el('img');i.alt='';i.style.cssText='width:44px;height:44px;border-radius:50%;object-fit:cover;background:#2a4650';if(url)i.src=url;return i};
+
+function client(){
+ return new Promise((ok,no)=>{
+  if(sb)return ok(sb);
+  if(!SB_URL.startsWith('https://'))return no(Error('falta configurar o comunidade.js'));
+  const s=el('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+  s.onload=()=>{sb=supabase.createClient(SB_URL,SB_KEY);ok(sb)};s.onerror=()=>no(Error('sem ligação à internet'));document.head.append(s);
+ });
+}
+const local=()=>new Promise((ok,no)=>{const q=indexedDB.open('pedalas',1);q.onupgradeneeded=()=>q.result.createObjectStore('a',{keyPath:'id'});q.onsuccess=()=>{const r=q.result.transaction('a').objectStore('a').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)};q.onerror=()=>no(q.error)});
+
+// privacidade: corta 300 m no início e no fim e não envia a frequência cardíaca
+function prepare(a){
+ const r=build(parseGPX(a.text).pts),P=r.P.filter(p=>p.d>=300&&p.d<=r.total-300);
+ if(r.total<1500||P.length<2)throw Error('a volta é curta demais para publicar');
+ const step=Math.ceil(P.length/2000),pts=P.filter((p,i)=>i%step===0||i===P.length-1);
+ let move=0;for(let i=1;i<P.length;i++){const s=P[i].t-P[i-1].t;if(s>0&&(P[i].d-P[i-1].d)/s>.8)move+=s}
+ const n=(v,k)=>v===null?null:+v.toFixed(k);
+ return{name:a.name.slice(0,80),ridden_at:new Date(a.date).toISOString(),km:+a.km.toFixed(1),up:Math.round(a.up),moving:Math.round(move),
+  points:pts.map(p=>[n(p.lat,5),n(p.lon,5),n(p.ele,1),n(p.t,0)])};
+}
+
+async function render(){
+ const job=++ver,add=(...e)=>{if(job===ver&&tab.classList.contains('on'))box.append(...e)};
+ box.replaceChildren(el('h2','Comunidade'));
+ try{
+  await client();
+  const user=must(await sb.auth.getSession()).session?.user;
+  if(!user)return login(add);
+  const me=must(await sb.from('profiles').select().eq('id',user.id).maybeSingle());
+  if(!me)return profile(add,user,null);
+  if(!me.approved){add(el('p','O teu pedido foi enviado. Espera que o administrador o aceite.'),button('Verificar outra vez',render,'on'),button('Sair',async()=>{await sb.auth.signOut();render()}));return}
+  const head=el('div','','row'),publish=el('div');publish.style.cssText='display:flex;flex-direction:column;gap:8px';
+  head.append(button('Publicar uma volta',async()=>{
+    const all=await local();publish.replaceChildren(el('p',all.length?'Todos os membros vão ver a volta, o teu nome, idade e foto. Cortamos 300 m no início e no fim.':'Ainda não tens voltas. Carrega um GPX primeiro.'));
+    for(const a of all)publish.append(button(a.name+', '+a.km.toFixed(1)+' km',async()=>{must(await sb.from('rides').insert(prepare(a)));say('Volta publicada.');render()}));
+   }),button('O meu perfil',async()=>{box.replaceChildren(el('h2','O meu perfil'));profile(add,user,me)}),
+   button('Sair',async()=>{await sb.auth.signOut();render()}));
+  if(me.is_admin)head.append(button('Administração',admin,'on'));
+  add(head,publish);
+  const rides=must(await sb.from('rides').select('id,user_id,name,ridden_at,km,up,moving,profiles(name,age,avatar_url)').order('created_at',{ascending:false}).limit(30));
+  if(!rides.length)add(el('p','Ainda não há voltas. Publica a primeira.'));
+  for(const r of rides){
+   const c=el('div');c.style.cssText='display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:#1e343dee';
+   const who=el('div');who.style.cssText='display:flex;gap:10px;align-items:center';
+   who.append(avatar(r.profiles.avatar_url),el('span',r.profiles.name+', '+r.profiles.age+' anos'));
+   c.append(who,el('b',r.name),el('span',new Date(r.ridden_at).toLocaleDateString('pt-PT')+': '+r.km+' km, D+ '+r.up+' m'+(r.moving?', '+fmt(r.moving):'')),
+    button('Ver em 3D',async()=>{
+     if(!ready)throw Error('o mapa ainda está a arrancar');
+     const d=must(await sb.from('rides').select('points').eq('id',r.id).single());
+     tab.click();extra=[];load(d.points.map(([lat,lon,ele,t])=>({lat,lon,ele,t,hr:null,cad:null})),r.name);
+    },'on'));
+   if(r.user_id===user.id||me.is_admin){let sure=false;const del=button('Apagar',async()=>{if(!sure){sure=true;del.textContent='Carrega outra vez para apagar';return}must(await sb.from('rides').delete().eq('id',r.id));render()});c.append(del)}
+   add(c);
+  }
+ }catch(e){add(el('p','Não foi possível abrir a comunidade: '+e.message))}
+}
+
+function login(add){
+ const mail=field('email','Email'),code=field('text','Código recebido por email');
+ code.inputMode='numeric';code.autocomplete='one-time-code';
+ const enter=button('Entrar',async()=>{must(await sb.auth.verifyOtp({email:mail.value.trim(),token:code.value.trim(),type:'email'}));render()},'on');
+ code.hidden=enter.hidden=true;
+ const who=field('text','Nome de utilizador ou email'),pass=field('password','Palavra-passe');who.autocomplete='username';who.autocapitalize='none';pass.autocomplete='current-password';
+ const withPass=button('Entrar com palavra-passe',async()=>{
+  let email=who.value.trim();
+  if(!email.includes('@'))email=must(await sb.rpc('login_email',{uname:email.toLowerCase(),pass:pass.value}));
+  if(!email||(await sb.auth.signInWithPassword({email,password:pass.value})).error)throw Error('dados errados. Depois de várias tentativas, espera 15 minutos ou entra com código.');
+  render();
+ },'on');
+ add(el('p','Escreve o teu email e enviamos um código para entrares.'),mail,button('Enviar código',async()=>{
+  must(await sb.auth.signInWithOtp({email:mail.value.trim()}));code.hidden=enter.hidden=false;say('Código enviado. Vê também o spam.');
+ }),code,enter,el('h2','Ou com palavra-passe'),who,pass,withPass,el('p','A palavra-passe define-se em "O meu perfil", depois de entrares a primeira vez com código.'));
+}
+
+async function admin(){
+ const job=++ver;box.replaceChildren(el('h2','Administração'),button('Voltar',render));
+ const users=must(await sb.rpc('admin_users')),ideas=must(await sb.from('suggestions').select('id,text,done,created_at,profiles(name)').order('done').order('created_at',{ascending:false}));
+ if(job!==ver)return;
+ const card=(...e)=>{const c=el('div');c.style.cssText='display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:#1e343dee;overflow-wrap:anywhere';c.append(...e);box.append(c)};
+ const act=(text,fn,ask)=>button(text,async()=>{if(ask&&!confirm(ask))return;must(await fn());await admin()});
+ const wait=users.filter(u=>!u.approved).length;
+ box.append(el('h2','Utilizadores'),el('p',wait+' à espera, '+(users.length-wait)+' aceites'));
+ for(const u of users)card(el('b',u.name+', '+u.age+' anos'),el('span',u.email),
+  ...(u.is_admin?[el('span','Administrador')]:[
+   act(u.approved?'Bloquear':'Aceitar',()=>sb.rpc('admin_approve',{target:u.id,ok:!u.approved})),
+   act('Apagar conta',()=>sb.rpc('admin_delete',{target:u.id}),'Apagar a conta de '+u.name+' e todas as voltas?')]));
+ box.append(el('h2','Sugestões'));
+ if(!ideas.length)box.append(el('p','Ainda não há sugestões.'));
+ for(const i of ideas)card(el('span',(i.done?'✓ ':'')+i.text),el('small',i.profiles.name+', '+new Date(i.created_at).toLocaleDateString('pt-PT')),
+  act(i.done?'Tirar o visto':'Dar visto',()=>sb.from('suggestions').update({done:!i.done}).eq('id',i.id)),
+  act('Apagar',()=>sb.from('suggestions').delete().eq('id',i.id),'Apagar esta sugestão?'));
+}
+
+async function suggestion(){
+ const wrap=el('div');wrap.style.cssText='order:9;display:flex;flex-direction:column;gap:8px;margin-top:12px';
+ wrap.append(el('h2','Sugestões'));box.append(wrap);
+ try{
+  await client();
+  const user=must(await sb.auth.getSession()).session?.user;
+  const me=user&&must(await sb.from('profiles').select('approved').eq('id',user.id).maybeSingle());
+  if(!me?.approved){wrap.append(el('p','Para enviares sugestões, entra na Comunidade e espera pela aprovação.'));return}
+  const t=el('textarea');t.maxLength=500;t.rows=4;t.placeholder='O que melhoravas na app?';t.setAttribute('aria-label','Sugestão');
+  t.style.cssText='padding:12px;border-radius:10px;border:1px solid #5f8a8f;background:#111a22;color:#fff;font:16px Barlow,sans-serif';
+  wrap.append(t,button('Enviar sugestão',async()=>{
+   if(t.value.trim().length<3)throw Error('escreve a tua sugestão');
+   must(await sb.from('suggestions').insert({text:t.value.trim()}));t.value='';say('Sugestão enviada. Obrigado!');
+  },'on'));
+ }catch(e){wrap.append(el('p','Não foi possível abrir as sugestões: '+e.message))}
+}
+
+function profile(add,user,me){
+ const name=field('text','Nome'),age=field('number','Idade'),photo=field('file','Foto de perfil');photo.accept='image/*';
+ const uname=field('text','Nome de utilizador (opcional)'),pass=field('password','Nova palavra-passe (opcional, mínimo 8)');
+ uname.maxLength=20;uname.autocapitalize='none';uname.value=me?.username||'';pass.autocomplete='new-password';
+ name.maxLength=40;age.min=13;age.max=120;if(me){name.value=me.name;age.value=me.age}
+ add(el('p','O nome, a idade e a foto ficam visíveis para os membros.'),name,age,el('span','Foto de perfil'),photo,el('span','Para entrar também com palavra-passe'),uname,pass,button('Guardar perfil',async()=>{
+  if(name.value.trim().length<2||!(+age.value>=13&&+age.value<=120))throw Error('escreve o nome e uma idade a partir dos 13');
+  let url=me?me.avatar_url:null;const f=photo.files[0];
+  if(f){
+   const img=await createImageBitmap(f),s=Math.min(img.width,img.height),c=el('canvas');c.width=c.height=256;
+   c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256);
+   const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85)),path=user.id+'/avatar.jpg';
+   must(await sb.storage.from('avatars').upload(path,blob,{upsert:true,contentType:'image/jpeg'}));
+   url=sb.storage.from('avatars').getPublicUrl(path).data.publicUrl+'?v='+Date.now();
+  }
+  const nick=uname.value.trim().toLowerCase();
+  if(nick&&!/^[a-z0-9_.]{3,20}$/.test(nick))throw Error('o nome de utilizador tem 3 a 20 letras sem acentos, números, ponto ou _');
+  if(pass.value&&pass.value.length<8)throw Error('a palavra-passe precisa de 8 caracteres');
+  if(pass.value)must(await sb.auth.updateUser({password:pass.value}));
+  const data={name:name.value.trim(),age:+age.value,avatar_url:url,username:nick||null};
+  must(me?await sb.from('profiles').update(data).eq('id',user.id):await sb.from('profiles').insert({id:user.id,...data}));render();
+ },'on'));
+}
+tab.addEventListener('click',()=>{ver++;if(tab.classList.contains('on'))render()});
+const eu=document.querySelector('#nav [data-t=e]');
+eu.addEventListener('click',()=>{ver++;if(eu.classList.contains('on'))suggestion()});
+})();
