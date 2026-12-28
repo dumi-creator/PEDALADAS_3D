@@ -35,20 +35,22 @@ function prepare(a){
 
 async function render(){
  const job=++ver,add=(...e)=>{if(job===ver&&tab.classList.contains('on'))box.append(...e)};
- box.replaceChildren(el('h2','Comunidade'));
+ const gated=document.body.classList.contains('gate');
+ box.replaceChildren(el('h2',gated?'Pedalas 3D':'Comunidade'));
  try{
   await client();
   const user=must(await sb.auth.getSession()).session?.user;
   if(!user)return login(add);
   const me=must(await sb.from('profiles').select().eq('id',user.id).maybeSingle());
   if(!me)return profile(add,user,null);
-  if(!me.approved){add(el('p','O teu pedido foi enviado. Espera que o administrador o aceite.'),button('Verificar outra vez',render,'on'),button('Sair',async()=>{await sb.auth.signOut();render()}));return}
+  if(!me.approved){add(el('p','O teu pedido foi enviado. Espera que o administrador o aceite.'),button('Verificar outra vez',render,'on'),button('Sair',async()=>{await sb.auth.signOut();location.reload()}));return}
+  if(gated){document.body.classList.remove('gate');tab.classList.remove('on');document.querySelector('#nav [data-t=l]').click();return}
   const head=el('div','','row'),publish=el('div');publish.style.cssText='display:flex;flex-direction:column;gap:8px';
   head.append(button('Publicar uma volta',async()=>{
     const all=await local();publish.replaceChildren(el('p',all.length?'Todos os membros vão ver a volta, o teu nome, idade e foto. Cortamos 300 m no início e no fim.':'Ainda não tens voltas. Carrega um GPX primeiro.'));
     for(const a of all)publish.append(button(a.name+', '+a.km.toFixed(1)+' km',async()=>{must(await sb.from('rides').insert(prepare(a)));say('Volta publicada.');render()}));
    }),button('O meu perfil',async()=>{box.replaceChildren(el('h2','O meu perfil'));profile(add,user,me)}),
-   button('Sair',async()=>{await sb.auth.signOut();render()}));
+   button('Sair',async()=>{await sb.auth.signOut();location.reload()}));
   if(me.is_admin)head.append(button('Administração',admin,'on'));
   add(head,publish);
   const rides=must(await sb.from('rides').select('id,user_id,name,ridden_at,km,up,moving,profiles(name,age,avatar_url)').order('created_at',{ascending:false}).limit(30));
@@ -66,7 +68,7 @@ async function render(){
    if(r.user_id===user.id||me.is_admin){let sure=false;const del=button('Apagar',async()=>{if(!sure){sure=true;del.textContent='Carrega outra vez para apagar';return}must(await sb.from('rides').delete().eq('id',r.id));render()});c.append(del)}
    add(c);
   }
- }catch(e){add(el('p','Não foi possível abrir a comunidade: '+e.message))}
+ }catch(e){add(el('p','Não foi possível ligar: '+e.message),button('Tentar outra vez',render,'on'))}
 }
 
 function login(add){
@@ -148,4 +150,7 @@ function profile(add,user,me){
 tab.addEventListener('click',()=>{ver++;if(tab.classList.contains('on'))render()});
 const eu=document.querySelector('#nav [data-t=e]');
 eu.addEventListener('click',()=>{ver++;if(eu.classList.contains('on'))suggestion()});
+// sem conta aceite só aparece o ecrã de entrada
+const css=el('style','.gate #map,.gate #top,.gate #hud,.gate #dock,.gate #gear,.gate #side,.gate #place,.gate #center,.gate #more,.gate #sum,.gate #nav,.gate #msg+#exit{visibility:hidden}html body.gate #page{display:block!important}');
+document.head.append(css);document.body.classList.add('gate');tab.classList.add('on');render();
 })();
