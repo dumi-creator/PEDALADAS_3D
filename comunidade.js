@@ -19,9 +19,9 @@ function route(pts){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'polyline');
  const k=Math.cos(pts[0][0]*Math.PI/180),xs=pts.map(p=>p[1]*k),ys=pts.map(p=>-p[0]),x=Math.min(...xs),y=Math.min(...ys);
  const s=Math.min(280/(Math.max(...xs)-x||1e-9),140/(Math.max(...ys)-y||1e-9)),w=(Math.max(...xs)-x)*s,h=(Math.max(...ys)-y)*s;
- line.setAttribute('points',xs.map((v,i)=>((v-x)*s+(300-w)/2).toFixed(1)+','+((ys[i]-y)*s+(160-h)/2).toFixed(1)).join(' '));
+ line.setAttribute('pathLength','1');line.setAttribute('points',xs.map((v,i)=>((v-x)*s+(300-w)/2).toFixed(1)+','+((ys[i]-y)*s+(160-h)/2).toFixed(1)).join(' '));
  for(const[n,v]of[['fill','none'],['stroke','#fc4c02'],['stroke-width','4'],['stroke-linejoin','round'],['stroke-linecap','round']])line.setAttribute(n,v);
- svg.setAttribute('viewBox','0 0 300 160');svg.style.cssText='width:100%;height:150px;flex:none';svg.append(line);return svg;
+ svg.setAttribute('viewBox','-10 -10 320 180');svg.setAttribute('class','map');svg.style.cssText='width:100%;height:150px;flex:none';svg.append(line);return svg;
 }
 // frequência cardíaca média por tempo em movimento; recebe [distância,tempo,fc]
 function heart(P){
@@ -29,6 +29,27 @@ function heart(P){
  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],t=b[1]-a[1];if(a[2]&&b[2]&&t>0&&(b[0]-a[0])/t>.8){sum+=(a[2]+b[2])/2*t;time+=t}}
  return time?Math.round(sum/time):0;
 }
+
+// capa ilustrada: serras ao amanhecer com um ciclista a subir
+function cover(title,sub){
+ const h=el('div','','hero');
+ h.innerHTML='<svg viewBox="0 0 400 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4a63"/><stop offset="1" stop-color="#f2a46b"/></linearGradient></defs><rect width="400" height="150" fill="url(#sky)"/><circle class="sun" cx="310" cy="70" r="24" fill="#ffe29a"/><path d="M0 110L70 55l50 40 70-60 80 70 50-35 80 50v30H0z" fill="#2f6a70"/><path d="M0 135L90 90l70 30 90-50 80 50 70-20v50H0z" fill="#17333d"/><path class="road" d="M0 146Q90 96 160 120T250 72" fill="none" stroke="#fc4c02" stroke-width="3" stroke-dasharray="8 6"/><g stroke="#fff" stroke-width="2" fill="none"><animateMotion dur="9s" repeatCount="indefinite" path="M0 137Q90 87 160 111T250 63"/><circle cx="-7" cy="3" r="5"/><circle cx="9" cy="3" r="5"/><path d="M-7 3l6-9h8l2 9M-1-6l3 9M4-12l3 6"/></g></svg>';
+ const t=el('div');t.append(el('h2',title),el('span',sub));h.append(t);return h;
+}
+function tiles(list){
+ const g=el('div','','tiles');
+ for(const[label,value]of list){const c=el('div');c.append(el('small',label),el('b',value));g.append(c)}
+ return g;
+}
+document.head.append(el('style',`.hero{position:relative;flex:none;border-radius:20px;overflow:hidden;box-shadow:0 10px 24px #0008}.hero svg{display:block;width:100%;height:170px}
+.hero>div{position:absolute;left:16px;top:12px;text-shadow:0 2px 8px #000a}.hero h2{margin:0}
+.sun{animation:sun 6s ease-in-out infinite alternate}@keyframes sun{to{transform:translateY(-14px)}}.road{animation:road 1.2s linear infinite}@keyframes road{to{stroke-dashoffset:-28}}
+.card{flex:none;border-radius:20px!important;border:1px solid #ffffff1f!important;background:#172b34f2!important;animation:rise .45s ease-out both}@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+.map{border-radius:14px;background:radial-gradient(circle at 25% 30%,#2f6a7066,transparent 55%),repeating-radial-gradient(circle at 80% 110%,transparent 0 18px,#5f8a8f2e 19px 20px),#0f1d24}
+.map polyline{stroke-dasharray:1;animation:trace 2.4s ease-out both;filter:drop-shadow(0 0 4px #fc4c02)}@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px}.tiles>div{background:#ffffff0d;border-radius:10px;padding:7px 9px}
+.tiles small{display:block;color:#a9b8bd;font-size:11px}.tiles b{font:600 20px 'Barlow Semi Condensed',sans-serif;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.sun,.road,.card,.map polyline{animation:none}.hero animateMotion{display:none}}`));
 
 function client(){
  return new Promise((ok,no)=>{
@@ -56,7 +77,7 @@ function prepare(a,withHR){
 async function render(){
  const job=++ver,add=(...e)=>{if(job===ver&&tab.classList.contains('on'))box.append(...e)};
  const gated=document.body.classList.contains('gate');
- box.replaceChildren(el('h2',gated?'SkyTrail 3D':'Comunidade'));
+ box.replaceChildren(cover(gated?'SkyTrail 3D':'Comunidade',gated?'Entra e junta-te ao pelotão':'As voltas do pelotão'));
  try{
   await client();
   const user=must(await sb.auth.getSession()).session?.user;
@@ -77,12 +98,13 @@ async function render(){
   const rides=must(await sb.from('rides').select('id,user_id,name,ridden_at,km,up,moving,profiles!rides_user_id_fkey(name,age,avatar_url),likes(user_id),comments(count)').order('created_at',{ascending:false}).limit(30));
   if(!rides.length)add(el('p','Ainda não há voltas. Publica a primeira.'));
   for(const r of rides){
-   const c=el('div');c.style.cssText='display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:#1e343dee';
+   const c=el('div','','card');c.style.cssText='display:flex;flex-direction:column;gap:10px;padding:14px';
    const who=el('div');who.style.cssText='display:flex;gap:10px;align-items:center';
    who.append(avatar(r.profiles.avatar_url),el('span',r.profiles.name+', '+r.profiles.age+' anos'));
-   const map3=el('div'),stats=el('span',new Date(r.ridden_at).toLocaleDateString('pt-PT')+': '+r.km+' km, D+ '+r.up+' m'+(r.moving?', '+fmt(r.moving):''));
+   const map3=el('div'),title=el('b',r.name);title.style.font="600 22px 'Barlow Semi Condensed',sans-serif";
+   const stats=tiles([['Distância',r.km+' km'],['Subida',r.up+' m'],...(r.moving?[['Tempo',fmt(r.moving)]]:[]),['Data',new Date(r.ridden_at).toLocaleDateString('pt-PT',{day:'2-digit',month:'short'})]]);
    map3.style.minHeight='150px';
-   c.append(who,el('b',r.name),map3,stats,
+   c.append(who,title,map3,stats,
     button('Ver em 3D',async()=>{
      if(!ready)throw Error('o mapa ainda está a arrancar');
      const d=must(await sb.from('rides').select('points').eq('id',r.id).single());
@@ -97,7 +119,7 @@ async function render(){
     const d=(await sb.from('rides').select('points').eq('id',r.id).single()).data;if(!d)return;
     map3.append(route(d.points));
     let dist=0;const bpm=heart(d.points.map((p,i,a)=>{if(i){const q=a[i-1];dist+=Math.hypot((p[0]-q[0])*111200,(p[1]-q[1])*111200*Math.cos(p[0]*Math.PI/180))}return[dist,p[3],p[4]]}));
-    if(bpm)stats.textContent+=', FC '+bpm+' bpm';
+    if(bpm)stats.append(...tiles([['FC média',bpm+' bpm']]).children);
    }).observe(c);
   }
  }catch(e){add(el('p','Não foi possível ligar: '+e.message),button('Tentar outra vez',render,'on'))}
@@ -165,7 +187,7 @@ async function admin(){
 async function mine(){
  const job=++ver,head=el('div'),list=el('div');
  head.style.cssText='display:flex;gap:12px;align-items:center';list.style.cssText='display:flex;flex-direction:column;gap:12px';
- head.append(el('h2','Eu'));box.replaceChildren(head,list);
+ head.className='card';head.style.padding='14px';head.append(el('h2','Eu'));box.replaceChildren(cover('Eu','O teu diário de estrada'),head,list);
  try{
   await client();
   const user=must(await sb.auth.getSession()).session?.user;
@@ -173,11 +195,11 @@ async function mine(){
   if(me&&job===ver){const i=avatar(me.avatar_url);i.style.width=i.style.height='72px';head.replaceChildren(i,el('h2',me.name))}
  }catch(e){/* sem ligação: mostra só as atividades */}
  const all=await local();if(job!==ver)return;
- list.append(el('p',all.length?all.length+' atividades, '+all.reduce((t,a)=>t+a.km,0).toFixed(1)+' km no total':'Ainda não tens atividades. Carrega o teu primeiro treino.'));
+ list.append(all.length?tiles([['Atividades',String(all.length)],['Total',all.reduce((t,a)=>t+a.km,0).toFixed(0)+' km'],['Subida',Math.round(all.reduce((t,a)=>t+a.up,0))+' m'],['Maior volta',Math.max(...all.map(a=>a.km)).toFixed(0)+' km']]):el('p','Ainda não tens atividades. Carrega o teu primeiro treino.'));
  for(const a of all.sort((x,y)=>y.date-x.date)){
-  const P=build(parseGPX(a.text).pts).P,bpm=heart(P.map(p=>[p.d,p.t,p.hr])),c=el('button');
+  const P=build(parseGPX(a.text).pts).P,bpm=heart(P.map(p=>[p.d,p.t,p.hr])),c=el('button','','card');
   c.style.cssText='display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:left;padding:12px';
-  c.append(el('b',a.name),route(P.map(p=>[p.lat,p.lon])),el('span',new Date(a.date).toLocaleDateString('pt-PT')+': '+a.km.toFixed(1)+' km, D+ '+Math.round(a.up)+' m'+(bpm?', FC '+bpm+' bpm':'')));
+  c.append(el('b',a.name),route(P.map(p=>[p.lat,p.lon])),tiles([['Distância',a.km.toFixed(1)+' km'],['Subida',Math.round(a.up)+' m'],['Data',new Date(a.date).toLocaleDateString('pt-PT',{day:'2-digit',month:'short'})],...(bpm?[['FC média',bpm+' bpm']]:[])]));
   c.onclick=()=>openFile(new File([a.text],a.file));list.append(c);
  }
 }
