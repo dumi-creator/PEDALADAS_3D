@@ -236,6 +236,17 @@ const openRide=load;
 load=(raw,name)=>{document.body.classList.toggle('view',viewing);viewing=false;document.getElementById('more').style.display='none';document.getElementById('sum').style.display='none';openRide(raw,name)};
 document.head.append(el('style','.view #rec,.view #more,.view #sum,.view #top button:not(#open):not(#full){display:none!important}'));
 
+// telemóvel: o nome do local só aparece 1,7 s, para não tapar a bolinha
+document.head.append(el('style','@media(max-width:700px){#place.gone,.poi.gone{visibility:hidden!important}}'));
+let spot='',spotTimer;
+setInterval(()=>{
+ const p=document.getElementById('place'),now=p.style.display==='block'?p.textContent:'';
+ if(now===spot)return;
+ spot=now;clearTimeout(spotTimer);
+ p.classList.remove('gone');document.querySelectorAll('.poi').forEach(e=>e.classList.remove('gone'));
+ if(now)spotTimer=setTimeout(()=>{p.classList.add('gone');document.querySelectorAll('.poi').forEach(e=>{if(e.textContent===now)e.classList.add('gone')})},1700);
+},100);
+
 // sem conta aceite só aparece o ecrã de entrada
 const css=el('style','.gate #map,.gate #top,.gate #hud,.gate #dock,.gate #gear,.gate #side,.gate #place,.gate #center,.gate #more,.gate #sum,.gate #nav,.gate #msg+#exit{visibility:hidden}html body.gate #page{display:block!important}');
 document.head.append(css);document.body.classList.add('gate');tab.classList.add('on');render();
