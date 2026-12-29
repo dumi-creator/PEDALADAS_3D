@@ -117,7 +117,7 @@ function login(add){
  },'on');
  add(el('p','Escreve o teu email e enviamos um código para entrares.'),mail,button('Enviar código',async()=>{
   must(await sb.auth.signInWithOtp({email:mail.value.trim()}));code.hidden=enter.hidden=false;say('Código enviado. Vê também o spam.');
- }),code,enter,el('h2','Ou com palavra-passe'),who,pass,withPass,el('p','A palavra-passe define-se em "O meu perfil", depois de entrares a primeira vez com código.'));
+ }),code,enter,(()=>{const l=el('a','Ao entrares aceitas a privacidade e as regras');l.href='privacidade.html';l.style.color='#d8fb66';return l})(),el('h2','Ou com palavra-passe'),who,pass,withPass,el('p','A palavra-passe define-se em "O meu perfil", depois de entrares a primeira vez com código.'));
 }
 
 function social(r,user,me){
