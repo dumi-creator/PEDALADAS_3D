@@ -279,6 +279,15 @@ setInterval(()=>{
  if(now)spotTimer=setTimeout(()=>{p.classList.add('gone');document.querySelectorAll('.poi').forEach(e=>{if(e.textContent===now)e.classList.add('gone')})},1700);
 },100);
 
+// telemóvel: menos carga para não travar
+if(innerWidth<700){
+ const obj=document.getElementById('obj'),light=()=>{if(!ready)return setTimeout(light,500);obj.checked=false;obj.dispatchEvent(new Event('change'))};
+ light();
+ // ao arrastar o dedo, atualiza o mapa no máximo 8 vezes por segundo
+ const jump=seek;let last=0,wait;
+ seek=f=>{clearTimeout(wait);const left=120-(performance.now()-last);const go=()=>{last=performance.now();jump(f)};if(left<=0)go();else wait=setTimeout(go,left)};
+}
+
 // sem conta aceite só aparece o ecrã de entrada
 const css=el('style','.gate #map,.gate #top,.gate #hud,.gate #dock,.gate #gear,.gate #side,.gate #place,.gate #center,.gate #more,.gate #sum,.gate #nav,.gate #msg+#exit{visibility:hidden}html body.gate #page{display:block!important}');
 document.head.append(css);document.body.classList.add('gate');tab.classList.add('on');render();
