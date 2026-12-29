@@ -30,26 +30,31 @@ function heart(P){
  return time?Math.round(sum/time):0;
 }
 
-// capa ilustrada: serras ao amanhecer com um ciclista a subir
+// capa: o ícone desenha-se, depois escreve-se o nome, em ciclo
 function cover(title,sub){
- const h=el('div','','hero');
- h.innerHTML='<svg viewBox="0 0 400 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4a63"/><stop offset="1" stop-color="#f2a46b"/></linearGradient></defs><rect width="400" height="150" fill="url(#sky)"/><circle class="sun" cx="310" cy="70" r="24" fill="#ffe29a"/><path d="M0 110L70 55l50 40 70-60 80 70 50-35 80 50v30H0z" fill="#2f6a70"/><path d="M0 135L90 90l70 30 90-50 80 50 70-20v50H0z" fill="#17333d"/><path class="road" d="M0 146Q90 96 160 120T250 72" fill="none" stroke="#fc4c02" stroke-width="3" stroke-dasharray="8 6"/><g stroke="#fff" stroke-width="2" fill="none"><animateMotion dur="9s" repeatCount="indefinite" path="M0 137Q90 87 160 111T250 63"/><circle cx="-7" cy="3" r="5"/><circle cx="9" cy="3" r="5"/><path d="M-7 3l6-9h8l2 9M-1-6l3 9M4-12l3 6"/></g></svg>';
- const t=el('div');t.append(el('h2',title),el('span',sub));h.append(t);return h;
+ const h=el('div','','hero'),logo=el('div','','draw'),t=el('div');
+ logo.innerHTML='<svg viewBox="0 0 360 130" role="img" aria-label="SkyTrail 3D"><g class="all" transform="translate(12 10)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="m" pathLength="1" d="M14 76L45 26L58 46L67 36L88 76Z" stroke="#8fb4bd" stroke-width="3"/><path class="m" pathLength="1" d="M37.5 37L43 35L47 39L52 37" stroke="#fff" stroke-width="3"/><path class="r" pathLength="1" d="M24 89L62 80L40 70L56 60L42 50L45 27" stroke="#fc4c02" stroke-width="5"/><circle class="d" cx="45" cy="26" r="8" fill="#fc4c02" stroke="#fff" stroke-width="3"/><text class="w" x="108" y="66" font-family="Barlow Semi Condensed,sans-serif" font-weight="600" font-size="52" stroke="#fff" stroke-width="1.5" fill="#fff">SkyTrail <tspan fill="#c8f04a" stroke="#c8f04a">3D</tspan></text></g></svg>';
+ t.append(el('h2',title),el('span',sub));h.append(logo,t);return h;
 }
 function tiles(list){
  const g=el('div','','tiles');
  for(const[label,value]of list){const c=el('div');c.append(el('small',label),el('b',value));g.append(c)}
  return g;
 }
-document.head.append(el('style',`.hero{position:relative;flex:none;border-radius:20px;overflow:hidden;box-shadow:0 10px 24px #0008}.hero svg{display:block;width:100%;height:170px}
-.hero>div{position:absolute;left:16px;top:12px;text-shadow:0 2px 8px #000a}.hero h2{margin:0}
-.sun{animation:sun 6s ease-in-out infinite alternate}@keyframes sun{to{transform:translateY(-14px)}}.road{animation:road 1.2s linear infinite}@keyframes road{to{stroke-dashoffset:-28}}
+document.head.append(el('style',`.hero{flex:none;display:flex;flex-direction:column;gap:10px}
+.draw{border-radius:20px;background:#0f1d24;border:1px solid #ffffff1f;padding:6px}.draw svg{display:block;width:100%;height:auto}
+.m,.r{stroke-dasharray:1;animation:7s linear infinite}.m{animation-name:mount}.r{animation-name:trail}.d{animation:dot 7s linear infinite;transform-origin:45px 26px}.w{stroke-dasharray:260;animation:word 7s linear infinite}.all{animation:fade 7s linear infinite}
+@keyframes mount{0%{stroke-dashoffset:1}20%,100%{stroke-dashoffset:0}}
+@keyframes trail{0%,20%{stroke-dashoffset:1;opacity:0}21%{opacity:1}45%,100%{stroke-dashoffset:0}}
+@keyframes dot{0%,44%{transform:scale(0)}49%{transform:scale(1.3)}53%,100%{transform:scale(1)}}
+@keyframes word{0%,48%{stroke-dashoffset:260;fill-opacity:0;stroke-opacity:0}49%{stroke-opacity:1}70%{fill-opacity:0}78%,100%{stroke-dashoffset:0;fill-opacity:1}}
+@keyframes fade{0%,92%{opacity:1}100%{opacity:0}}
 .card{flex:none;border-radius:20px!important;border:1px solid #ffffff1f!important;background:#172b34f2!important;animation:rise .45s ease-out both}@keyframes rise{from{opacity:0;transform:translateY(18px)}}
 .map{border-radius:14px;background:radial-gradient(circle at 25% 30%,#2f6a7066,transparent 55%),repeating-radial-gradient(circle at 80% 110%,transparent 0 18px,#5f8a8f2e 19px 20px),#0f1d24}
 .map polyline{stroke-dasharray:1;animation:trace 2.4s ease-out both;filter:drop-shadow(0 0 4px #fc4c02)}@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px}.tiles>div{background:#ffffff0d;border-radius:10px;padding:7px 9px}
 .tiles small{display:block;color:#a9b8bd;font-size:11px}.tiles b{font:600 20px 'Barlow Semi Condensed',sans-serif;white-space:nowrap}
-@media(prefers-reduced-motion:reduce){.sun,.road,.card,.map polyline{animation:none}.hero animateMotion{display:none}}`));
+@media(prefers-reduced-motion:reduce){.m,.r,.d,.w,.all,.card,.map polyline{animation:none}}`));
 
 function client(){
  return new Promise((ok,no)=>{
