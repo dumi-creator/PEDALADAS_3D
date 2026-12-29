@@ -205,7 +205,12 @@ async function mine(){
   const P=build(parseGPX(a.text).pts).P,bpm=heart(P.map(p=>[p.d,p.t,p.hr])),c=el('button','','card');
   c.style.cssText='display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:left;padding:12px';
   c.append(el('b',a.name),route(P.map(p=>[p.lat,p.lon])),tiles([['Distância',a.km.toFixed(1)+' km'],['Subida',Math.round(a.up)+' m'],['Data',new Date(a.date).toLocaleDateString('pt-PT',{day:'2-digit',month:'short'})],...(bpm?[['FC média',bpm+' bpm']]:[])]));
-  c.onclick=()=>openFile(new File([a.text],a.file));list.append(c);
+  c.onclick=()=>openFile(new File([a.text],a.file));
+  list.append(c,button('Apagar do aparelho',async()=>{
+   if(!confirm('Apagar "'+a.name+'" deste aparelho? Se a publicaste, continua na Comunidade.'))return;
+   await new Promise((ok,no)=>{const q=indexedDB.open('pedalas',1);q.onsuccess=()=>{const t=q.result.transaction('a','readwrite');t.objectStore('a').delete(a.id);t.oncomplete=ok;t.onerror=()=>no(t.error)};q.onerror=()=>no(q.error)});
+   mine();suggestion();
+  }));
  }
 }
 
