@@ -56,7 +56,7 @@ function prepare(a,withHR){
 async function render(){
  const job=++ver,add=(...e)=>{if(job===ver&&tab.classList.contains('on'))box.append(...e)};
  const gated=document.body.classList.contains('gate');
- box.replaceChildren(el('h2',gated?'Pedalas 3D':'Comunidade'));
+ box.replaceChildren(el('h2',gated?'SkyTrail 3D':'Comunidade'));
  try{
   await client();
   const user=must(await sb.auth.getSession()).session?.user;
@@ -74,7 +74,7 @@ async function render(){
    button('Sair',async()=>{await sb.auth.signOut();location.reload()}));
   if(me.is_admin)head.append(button('Administração',admin,'on'));
   add(head,publish);
-  const rides=must(await sb.from('rides').select('id,user_id,name,ridden_at,km,up,moving,profiles(name,age,avatar_url)').order('created_at',{ascending:false}).limit(30));
+  const rides=must(await sb.from('rides').select('id,user_id,name,ridden_at,km,up,moving,profiles!rides_user_id_fkey(name,age,avatar_url),likes(user_id),comments(count)').order('created_at',{ascending:false}).limit(30));
   if(!rides.length)add(el('p','Ainda não há voltas. Publica a primeira.'));
   for(const r of rides){
    const c=el('div');c.style.cssText='display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:#1e343dee';
@@ -86,9 +86,10 @@ async function render(){
     button('Ver em 3D',async()=>{
      if(!ready)throw Error('o mapa ainda está a arrancar');
      const d=must(await sb.from('rides').select('points').eq('id',r.id).single());
-     tab.click();extra=[];load(d.points.map(([lat,lon,ele,t,hr])=>({lat,lon,ele,t,hr:hr??null,cad:null})),r.name);
+     tab.click();extra=[];viewing=r.user_id!==user.id;load(d.points.map(([lat,lon,ele,t,hr])=>({lat,lon,ele,t,hr:hr??null,cad:null})),r.name);
     },'on'));
    if(r.user_id===user.id||me.is_admin){let sure=false;const del=button('Apagar',async()=>{if(!sure){sure=true;del.textContent='Carrega outra vez para apagar';return}must(await sb.from('rides').delete().eq('id',r.id));render()});c.append(del)}
+   c.append(social(r,user,me));
    add(c);
    // só pede os pontos quando o cartão aparece no ecrã
    new IntersectionObserver(async(e,o)=>{
@@ -117,6 +118,29 @@ function login(add){
  add(el('p','Escreve o teu email e enviamos um código para entrares.'),mail,button('Enviar código',async()=>{
   must(await sb.auth.signInWithOtp({email:mail.value.trim()}));code.hidden=enter.hidden=false;say('Código enviado. Vê também o spam.');
  }),code,enter,el('h2','Ou com palavra-passe'),who,pass,withPass,el('p','A palavra-passe define-se em "O meu perfil", depois de entrares a primeira vez com código.'));
+}
+
+function social(r,user,me){
+ const wrap=el('div'),row=el('div','','row'),list=el('div');wrap.style.cssText=list.style.cssText='display:flex;flex-direction:column;gap:8px';
+ let liked=r.likes.some(l=>l.user_id===user.id),likes=r.likes.length,count=r.comments[0]?.count||0,open=false;
+ const like=button('',async()=>{
+  must(liked?await sb.from('likes').delete().eq('ride_id',r.id).eq('user_id',user.id):await sb.from('likes').insert({ride_id:r.id}));
+  liked=!liked;likes+=liked?1:-1;paint();
+ });
+ const talk=button('',async()=>{open=!open;if(open)await comments();else list.replaceChildren()});
+ const paint=()=>{like.textContent=(liked?'♥ ':'♡ ')+likes;like.classList.toggle('on',liked);talk.textContent='Comentários '+count};
+ async function comments(){
+  const all=must(await sb.from('comments').select('id,user_id,text,profiles!comments_user_id_fkey(name)').eq('ride_id',r.id).order('created_at'));
+  count=all.length;paint();list.replaceChildren();
+  for(const m of all){
+   const line=el('div'),b=el('b',m.profiles.name+': ');line.style.overflowWrap='anywhere';line.append(b,m.text+' ');
+   if(m.user_id===user.id||r.user_id===user.id||me.is_admin)line.append(button('Apagar',async()=>{must(await sb.from('comments').delete().eq('id',m.id));await comments()}));
+   list.append(line);
+  }
+  const t=field('text','Escreve um comentário');t.maxLength=300;
+  list.append(t,button('Comentar',async()=>{if(!t.value.trim())return;must(await sb.from('comments').insert({ride_id:r.id,text:t.value.trim()}));await comments()},'on'));
+ }
+ paint();row.append(like,talk);wrap.append(row,list);return wrap;
 }
 
 async function admin(){
@@ -206,6 +230,12 @@ eu.onclick=()=>{
  document.getElementById('page').style.display=open?'block':'none';
  if(open){mine();suggestion()}
 };
+// voltas dos outros: só para ver
+let viewing=false;
+const openRide=load;
+load=(raw,name)=>{document.body.classList.toggle('view',viewing);viewing=false;document.getElementById('more').style.display='none';document.getElementById('sum').style.display='none';openRide(raw,name)};
+document.head.append(el('style','.view #rec,.view #more,.view #sum,.view #top button:not(#open):not(#full){display:none!important}'));
+
 // sem conta aceite só aparece o ecrã de entrada
 const css=el('style','.gate #map,.gate #top,.gate #hud,.gate #dock,.gate #gear,.gate #side,.gate #place,.gate #center,.gate #more,.gate #sum,.gate #nav,.gate #msg+#exit{visibility:hidden}html body.gate #page{display:block!important}');
 document.head.append(css);document.body.classList.add('gate');tab.classList.add('on');render();
