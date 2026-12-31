@@ -288,6 +288,62 @@ if(innerWidth<700){
  seek=f=>{clearTimeout(wait);const left=120-(performance.now()-last);const go=()=>{last=performance.now();jump(f)};if(left<=0)go();else wait=setTimeout(go,left)};
 }
 
+// vídeo em MP4 (H.264) com duração certa; o gravador antigo fica para navegadores sem WebCodecs
+const oldRecord=document.getElementById('bVid').onclick,recButton=document.getElementById('bVid');
+let video=null,starting=false;
+const script=src=>new Promise((ok,no)=>{const c=el('script');c.src=src;c.onload=ok;c.onerror=no;document.head.append(c)});
+function offer(blob){
+ const file=new File([blob],'skytrail.mp4',{type:'video/mp4'}),panel=el('div','','g');
+ panel.style.cssText='left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;padding:18px;display:flex;flex-direction:column;gap:12px;width:min(300px,90vw)';
+ panel.append(el('b','O teu vídeo está pronto'));
+ if(navigator.canShare?.({files:[file]}))panel.append(button('Partilhar (TikTok, etc.)',()=>navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')throw e}),'on'));
+ panel.append(button('Guardar no dispositivo',async()=>save(blob,'skytrail.mp4')),button('Fechar',async()=>panel.remove()));
+ document.body.append(panel);
+}
+async function stopVideo(){
+ const v=video;if(!v)return;video=null;
+ clearInterval(v.timer);map.off('render',v.frame);recButton.textContent='A preparar o vídeo…';
+ try{
+  await v.encoder.flush();v.encoder.close();v.muxer.finalize();
+  if(!v.count)throw Error('não foi gravada nenhuma imagem');
+  offer(new Blob([v.muxer.target.buffer],{type:'video/mp4'}));
+ }catch(e){say('Não foi possível criar o vídeo: '+e.message)}
+ recButton.textContent='Gravar vídeo';moreBtn.textContent='Mais';
+}
+recButton.onclick=async e=>{
+ if(video)return stopVideo();
+ if(starting)return;
+ if(!window.VideoEncoder)return oldRecord.call(recButton,e);
+ if(!ready){say('O mapa ainda está a arrancar.');return}
+ starting=true;
+ try{
+  if(!window.Mp4Muxer)await script('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js');
+  const m=map.getCanvas(),k=Math.min(1,1920/Math.max(m.width,m.height),Math.sqrt(2000000/(m.width*m.height)));
+  const width=Math.floor(m.width*k/2)*2,height=Math.floor(m.height*k/2)*2;
+  let config=null;
+  for(const codec of['avc1.640028','avc1.4d0028','avc1.42e028']){
+   const c={codec,width,height,bitrate:6e6,framerate:30};
+   if((await VideoEncoder.isConfigSupported(c)).supported){config=c;break}
+  }
+  if(!config){oldRecord.call(recButton,e);return}
+  out.width=width;out.height=height;
+  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width,height},fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  const v={muxer,count:0};
+  v.encoder=new VideoEncoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),error:err=>{say('Erro no vídeo: '+err.message);stopVideo()}});
+  v.encoder.configure(config);
+  let next=0;
+  v.frame=()=>{
+   const now=performance.now();if(now<next||v.encoder.encodeQueueSize>4)return;next=now+30;
+   compose();
+   const f=new VideoFrame(out,{timestamp:Math.round(now*1000)});
+   v.encoder.encode(f,{keyFrame:v.count++%60===0});f.close();
+  };
+  map.on('render',v.frame);v.timer=setInterval(()=>map.triggerRepaint(),33);video=v;
+  recButton.textContent='Parar e guardar vídeo';moreBtn.textContent='● A gravar';document.getElementById('more').style.display='none';
+  if(!playing)document.getElementById('play').click();
+ }catch(err){say('Não foi possível iniciar a gravação.')}finally{starting=false}
+};
+
 // sem conta aceite só aparece o ecrã de entrada
 const css=el('style','.gate #map,.gate #top,.gate #hud,.gate #dock,.gate #gear,.gate #side,.gate #place,.gate #center,.gate #more,.gate #sum,.gate #nav,.gate #msg+#exit{visibility:hidden}html body.gate #page{display:block!important}');
 document.head.append(css);document.body.classList.add('gate');tab.classList.add('on');render();
